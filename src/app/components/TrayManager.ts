@@ -1,28 +1,23 @@
 import path from "node:path";
-import { app, BrowserWindow, Menu, nativeImage, Tray } from "electron";
+import { app, Menu, nativeImage, Tray } from "electron";
+
+interface TrayManagerOptions {
+  /** Callback when icon in tray is clicked */
+  onIconClick: () => void;
+}
 
 export class TrayManager {
-  private tray: Tray | null = null;
-  private mainWindow: BrowserWindow;
+  private tray: Tray | null;
   private currentIcon: "white" | "black" = "white";
-  private strategyPosition: null | ((window: BrowserWindow) => void) = null;
 
-  constructor(
-    mainWindow: BrowserWindow,
-    strategyPosition?: (window: BrowserWindow) => void,
-  ) {
-    this.strategyPosition = strategyPosition;
-    this.mainWindow = mainWindow;
+  constructor({ onIconClick }: TrayManagerOptions) {
+    this.createTrayIcon("white");
+    this.tray.on("click", onIconClick);
+    this.setTooltip("Water init");
   }
 
-  // Метод для получения пути к иконке
-  private getIconPath(color: "white" | "black" = "white"): string {
-    const iconName = color === "white" ? "icon-white.png" : "icon-black.png";
-    return path.join(__dirname, "../../src/assets/tray", iconName);
-  }
-
-  // Метод для создания/обновления иконки
-  private createTrayIcon(color: "white" | "black"): void {
+  /** Method for creating/updating the badge */
+  private createTrayIcon(color: "white" | "black") {
     const iconPath = this.getIconPath(color);
     const image = nativeImage.createFromPath(iconPath);
 
@@ -35,21 +30,26 @@ export class TrayManager {
       this.tray.setImage(resizedImage);
     } else {
       this.tray = new Tray(resizedImage);
-      this.setupTrayEvents();
+      this.createContextMenu();
     }
 
     this.currentIcon = color;
   }
 
-  // Настройка событий и контекстного меню
-  private setupTrayEvents(): void {
+  private getIconPath(color: "white" | "black" = "white"): string {
+    const iconName = color === "white" ? "icon-white.png" : "icon-black.png";
+    return path.join(__dirname, "../../src/assets/tray", iconName);
+  }
+
+  /** Setting up events and context menu */
+  private createContextMenu() {
     if (!this.tray) return;
 
     const contextMenu = Menu.buildFromTemplate([
       {
         label: "Сменить иконку",
         click: () => {
-          this.switchIcon();
+          this.createTrayIcon(this.currentIcon === "white" ? "black" : "white");
         },
       },
       { type: "separator" },
@@ -61,48 +61,22 @@ export class TrayManager {
       },
     ]);
 
-    this.tray.setToolTip("Водичка");
     this.tray.setContextMenu(contextMenu);
-
-    this.tray.on("click", () => {
-      if (this.mainWindow.isVisible()) {
-        this.mainWindow.hide();
-      } else {
-        if (this.strategyPosition) {
-          this.strategyPosition(this.mainWindow);
-        }
-        this.mainWindow.show();
-      }
-    });
   }
 
-  public getBounds() {
+  setTooltip(tooltip: string) {
+    if (!this.tray) return;
+    this.tray.setToolTip(tooltip);
+  }
+
+  getBounds() {
+    if (!this.tray) return;
     return this.tray.getBounds();
   }
 
-  // Публичные методы для управления иконками
-
-  public createTray(initialColor: "white" | "black" = "white"): void {
-    this.createTrayIcon(initialColor);
-  }
-
-  public switchIcon(): void {
-    const newColor = this.currentIcon === "white" ? "black" : "white";
-    this.setIcon(newColor);
-  }
-
-  public setIcon(color: "white" | "black"): void {
-    this.createTrayIcon(color);
-  }
-
-  public getCurrentIcon(): "white" | "black" {
-    return this.currentIcon;
-  }
-
-  public destroyTray(): void {
-    if (this.tray) {
-      this.tray.destroy();
-      this.tray = null;
-    }
+  destroyTray() {
+    if (!this.tray) return;
+    this.tray.destroy();
+    this.tray = null;
   }
 }
